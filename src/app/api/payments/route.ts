@@ -29,13 +29,36 @@ export async function GET(req: NextRequest) {
         }
         const payments = await prisma.payment.findMany({
             where,
-            include: { student: { select: { fullName: true } } },
-            orderBy: { createdAt: 'desc' }
+            include: {
+                student: {
+                    select: {
+                        fullName: true,
+                        scholarNo: true,
+                        studentId: true,
+                        fatherName: true,
+                        phone: true,
+                        parentPhone: true,
+                        course: { select: { name: true } },
+                    }
+                },
+                fee: { select: { notes: true } }
+            },
+            orderBy: { createdAt: sp.get('order') === 'asc' ? 'asc' : 'desc' }
         })
 
         const data = payments.map(p => ({
             ...p,
             studentName: p.student.fullName,
+            studentDetails: {
+                scholarNo: p.student.scholarNo,
+                studentId: p.student.studentId,
+                fullName: p.student.fullName,
+                fatherName: p.student.fatherName,
+                courseName: p.student.course?.name || '',
+                phone: p.student.phone,
+                parentPhone: p.student.parentPhone,
+            },
+            installmentLabel: p.fee?.notes || p.notes || 'Fee Deposit',
         }))
 
         return NextResponse.json({ success: true, data })
