@@ -260,7 +260,10 @@ export function buildMarksheetPrintHTML(opts: {
   const schoolAddress = tenant?.address || ''
   const schoolLogo = tenant?.logo || ''
   const directorSign = tenant?.directorSign || ''
-  const session = marksheet.session || '2025-26'
+  const session = marksheet.session || '2026-27'
+  const issueDateStr = marksheet.issueDate
+    ? new Date(marksheet.issueDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
+    : ''
   const dobStr = student?.dob ? new Date(student.dob).toLocaleDateString('en-IN') : '—'
   const genderStr = student?.gender === 'FEMALE' ? 'F' : student?.gender === 'MALE' ? 'M' : (student?.gender || '—')
 
@@ -404,6 +407,7 @@ body{font-family:'Inter',sans-serif;background:#e2e8f0;padding:14px;-webkit-prin
 
     <div class="top-meta">
       <div>Roll No. <span class="box-val">${marksheet.rollNo || student?.scholarNo || '—'}</span></div>
+      ${issueDateStr ? `<div>Date: <span class="box-val">${issueDateStr}</span></div>` : ''}
       <div>
         Class <span class="box-val">${course?.name || '—'}</span> &nbsp;
         Section <span class="box-val" style="min-width:36px;">${marksheet.section || 'A'}</span>
@@ -548,7 +552,10 @@ export async function downloadMarksheetDocx(opts: {
   const classGroup: MarksheetClassGroup = marksheet.classGroup || detectMarksheetClassGroup(course?.name || '')
   const { totals, data } = recomputeMarksheetTotals(marksheet.marksData, classGroup)
   const schoolName = (tenant?.name || 'STAR KIDS PUBLIC SCHOOL').toUpperCase()
-  const session = marksheet.session || '2025-26'
+  const session = marksheet.session || '2026-27'
+  const issueDateStr = marksheet.issueDate
+    ? new Date(marksheet.issueDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
+    : ''
 
   const cellBorder = {
     top: { style: BorderStyle.SINGLE, size: 4, color: '334155' },
@@ -646,7 +653,7 @@ export async function downloadMarksheetDocx(opts: {
           new Paragraph({
             alignment: AlignmentType.CENTER,
             spacing: { after: 180 },
-            children: [new TextRun({ text: `MARK-SHEET  |  Session ${session}`, bold: true, size: 24, color: '1E3A8A' })],
+            children: [new TextRun({ text: `MARK-SHEET  |  Session ${session}${issueDateStr ? `  |  Date: ${issueDateStr}` : ''}`, bold: true, size: 24, color: '1E3A8A' })],
           }),
           new Paragraph({
             spacing: { after: 120 },

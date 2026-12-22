@@ -110,6 +110,7 @@ model Tenant {
   admitCardEvents      AdmitCardEvent[]
   admitCards           AdmitCard[]
   marksheets           Marksheet[]
+  sessionBackups       SessionBackup[]
 }
 
 model Affiliate {
@@ -1203,10 +1204,11 @@ model Marksheet {
   studentId   String
   courseId    String
   batchId     String?
-  session     String    @default("2025-26")
+  session     String    @default("2026-27")
   classGroup  String    @default("PRIMARY") // PRE_PRIMARY | PRIMARY | MIDDLE
   rollNo      String?
   section     String?   @default("A")
+  issueDate   String?   // Date of Marksheet manually filled by Super Admin
   promotedTo  String?
   reopenDate  String?
   marksData   Json
@@ -1224,5 +1226,23 @@ model Marksheet {
   @@unique([studentId, session])
   @@index([tenantId])
   @@index([tenantId, courseId, session])
+}
+
+model SessionBackup {
+  id            String   @id @default(cuid())
+  tenantId      String
+  session       String   // e.g. "2026-27"
+  nextSession   String   // e.g. "2027-28"
+  cutoffDate    DateTime // e.g. 2027-03-31
+  studentCount  Int      @default(0)
+  promotedCount Int      @default(0)
+  backupData    Json     // Full snapshot of students, classes, subjects, fees, marksheets
+  createdBy     String?
+  createdAt     DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, session])
+  @@index([tenantId])
 }
 

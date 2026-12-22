@@ -15,14 +15,14 @@ import {
   downloadMarksheetDocx,
 } from '@/lib/marksheetHelpers'
 
-const SESSIONS = ['2025-26', '2026-27', '2024-25']
+const SESSIONS = ['2026-27', '2027-28', '2028-29', '2025-26']
 const GRADE_OPTIONS = ['', 'A+', 'A', 'B+', 'B', 'C+', 'C', 'D']
 
 export default function DashboardMarksheetsPage() {
   const { token, tenant } = useAuth()
   const [courses, setCourses] = useState<any[]>([])
   const [selectedCourseId, setSelectedCourseId] = useState('')
-  const [session, setSession] = useState('2025-26')
+  const [session, setSession] = useState('2026-27')
   const [students, setStudents] = useState<any[]>([])
   const [marksheetsByStudent, setMarksheetsByStudent] = useState<Record<string, any>>({})
   const [loading, setLoading] = useState(false)
@@ -37,6 +37,7 @@ export default function DashboardMarksheetsPage() {
   const [activeStudent, setActiveStudent] = useState<any | null>(null)
   const [rollNo, setRollNo] = useState('')
   const [section, setSection] = useState('A')
+  const [issueDate, setIssueDate] = useState(new Date().toISOString().split('T')[0])
   const [promotedTo, setPromotedTo] = useState('')
   const [reopenDate, setReopenDate] = useState('1st April')
   const [publishDate, setPublishDate] = useState(new Date().toISOString().split('T')[0])
@@ -115,6 +116,7 @@ export default function DashboardMarksheetsPage() {
     setActiveStudent(stu)
     setRollNo(existing?.rollNo || defaultRoll)
     setSection(existing?.section || stu.batchName || 'A')
+    setIssueDate(existing?.issueDate || new Date().toISOString().split('T')[0])
     setPromotedTo(existing?.promotedTo || getNextPromotedClass(selectedCourse?.name || ''))
     setReopenDate(existing?.reopenDate || '1st April')
     setPublishDate(
@@ -214,6 +216,7 @@ export default function DashboardMarksheetsPage() {
           classGroup,
           rollNo,
           section,
+          issueDate,
           promotedTo,
           reopenDate,
           marksData: computed.data,
@@ -293,6 +296,7 @@ export default function DashboardMarksheetsPage() {
         classGroup,
         rollNo,
         section,
+        issueDate,
         promotedTo,
         reopenDate,
         marksData: computed.data,
@@ -580,11 +584,15 @@ export default function DashboardMarksheetsPage() {
                 <div style={{ width: '58px' }} />
               </div>
 
-              {/* Roll No / Class / Section */}
+              {/* Roll No / Date of Marksheet / Class / Section */}
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', marginBottom: '8px', fontSize: '12px', fontWeight: '700', flexWrap: 'wrap' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                   <span>Roll No.</span>
                   <input value={rollNo} onChange={(e) => setRollNo(e.target.value)} style={{ width: '90px', padding: '3px 8px', border: '1.5px solid #334155', borderRadius: '4px', fontWeight: '800', background: 'white' }} />
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <span>Date of Marksheet</span>
+                  <input type="date" value={issueDate} onChange={(e) => setIssueDate(e.target.value)} style={{ padding: '3px 8px', border: '1.5px solid #334155', borderRadius: '4px', fontWeight: '700', background: 'white' }} />
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                   <span>Class: <strong>{selectedCourse?.name}</strong></span>

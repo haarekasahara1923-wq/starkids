@@ -11,7 +11,7 @@ export async function GET(req: NextRequest) {
   try {
     const sp = new URL(req.url).searchParams
     const courseId = sp.get('courseId')
-    const session = sp.get('session') || '2025-26'
+    const session = sp.get('session') || '2026-27'
 
     const where: any = { tenantId: user!.tenantId, session }
     if (courseId) where.courseId = courseId
@@ -55,10 +55,11 @@ export async function POST(req: NextRequest) {
       studentId,
       courseId,
       batchId,
-      session = '2025-26',
+      session = '2026-27',
       classGroup,
       rollNo,
       section,
+      issueDate,
       promotedTo,
       reopenDate,
       marksData,
@@ -83,6 +84,7 @@ export async function POST(req: NextRequest) {
         classGroup: classGroup || 'PRIMARY',
         rollNo: rollNo || null,
         section: section || 'A',
+        issueDate: issueDate || null,
         promotedTo: promotedTo || null,
         reopenDate: reopenDate || null,
         marksData,
@@ -99,6 +101,7 @@ export async function POST(req: NextRequest) {
         classGroup: classGroup || 'PRIMARY',
         rollNo: rollNo || null,
         section: section || 'A',
+        issueDate: issueDate || null,
         promotedTo: promotedTo || null,
         reopenDate: reopenDate || null,
         marksData,
@@ -121,7 +124,7 @@ export async function PATCH(req: NextRequest) {
 
   try {
     const body = await req.json()
-    const { studentIds, courseId, session = '2025-26', isPublished = true, publishDate } = body
+    const { studentIds, courseId, session = '2026-27', isPublished = true, publishDate } = body
 
     const where: any = { tenantId: user!.tenantId, session }
     if (Array.isArray(studentIds) && studentIds.length > 0) {

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 export const dynamic = 'force-dynamic'
 import { requireAuth } from '@/app/api/middleware'
 import { prisma } from '@/lib/prisma'
+import { ensureAnnualSessionRollover } from '@/lib/sessionHelpers'
 
 export async function GET(req: NextRequest) {
     const { error, user } = requireAuth(req)
@@ -12,6 +13,9 @@ export async function GET(req: NextRequest) {
     const firstDayOfMonth = new Date(today.getFullYear(), today.getMonth(), 1)
     
     try {
+        // Automatically run 1st April annual session backup & promotion if due
+        await ensureAnnualSessionRollover(tenantId)
+
         const [
             allStudents,
             totalStudents,

@@ -55,6 +55,7 @@ const navItems = [
     {
         group: 'SETTINGS', items: [
             { href: '/dashboard/profile', icon: '🏢', label: 'School Profile' },
+            { href: '/dashboard/session-backup', icon: '💾', label: 'Session Back up' },
         ]
     },
 ]
