@@ -52,19 +52,52 @@ export async function PATCH(req: NextRequest) {
         const { id, name, description, duration, fees, subjects, classGroup, subjectGroup, installmentCount } = body
         if (!id) return NextResponse.json({ error: 'Course ID missing' }, { status: 400 })
 
-        const course = await prisma.course.update({
-            where: { id, tenantId: user!.tenantId },
-            data: {
-                name,
-                description,
-                duration,
-                fees: fees !== undefined ? parseFloat(fees) : undefined,
-                subjects: subjects ? subjects : undefined,
-                classGroup: classGroup !== undefined ? classGroup : undefined,
-                subjectGroup: subjectGroup !== undefined ? subjectGroup : undefined,
-                installmentCount: installmentCount !== undefined ? parseInt(installmentCount) : undefined
+        const parsedFee = fees !== undefined && fees !== '' ? parseFloat(fees) : undefined
+
+        const course = await prisma.$transaction(async (tx) => {
+            const updatedCourse = await tx.course.update({
+                where: { id, tenantId: user!.tenantId },
+                data: {
+                    name,
+                    description,
+                    duration,
+                    fees: parsedFee !== undefined && !isNaN(parsedFee) ? parsedFee : undefined,
+                    subjects: subjects ? subjects : undefined,
+                    classGroup: classGroup !== undefined ? classGroup : undefined,
+                    subjectGroup: subjectGroup !== undefined ? subjectGroup : undefined,
+                    installmentCount: installmentCount !== undefined ? parseInt(installmentCount) : undefined
+                }
+            })
+
+            // Sync updated class fee to all active students in this class
+            if (parsedFee !== undefined && !isNaN(parsedFee)) {
+                const classStudents = await tx.student.findMany({
+                    where: {
+                        tenantId: user!.tenantId,
+                        courseId: id,
+                        status: 'ACTIVE',
+                        tcGenerated: false,
+                    },
+                    select: {
+                        id: true,
+                        previousDueFee: true,
+                        scholarshipScheme: true,
+                    }
+                })
+
+                for (const stu of classStudents) {
+                    const prevDue = stu.previousDueFee || 0
+                    const newTotalFee = stu.scholarshipScheme === 'RTE' ? prevDue : parsedFee + prevDue
+                    await tx.student.update({
+                        where: { id: stu.id },
+                        data: { totalFee: newTotalFee }
+                    })
+                }
             }
+
+            return updatedCourse
         })
+
         return NextResponse.json({ success: true, data: course })
     } catch (err) {
         console.error('Update course error:', err)

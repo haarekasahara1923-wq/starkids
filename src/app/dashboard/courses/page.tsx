@@ -173,7 +173,7 @@ export default function ClassesPage() {
                                 <p style={{ color: 'var(--text-secondary)', fontSize: '13px', marginBottom: '16px' }}>{c.description}</p>
                                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginBottom: '16px' }}>
                                     <div style={{ padding: '10px', background: 'var(--surface-2)', borderRadius: '8px', textAlign: 'center' }}>
-                                        <div style={{ fontWeight: '800', color: '#10b981', fontSize: '18px' }}>₹{(c.fees / 1000).toFixed(0)}K</div>
+                                        <div style={{ fontWeight: '800', color: '#10b981', fontSize: '18px' }}>₹{Number(c.fees || 0).toLocaleString('en-IN')}</div>
                                         <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>Fees</div>
                                     </div>
                                     <div style={{ padding: '10px', background: 'var(--surface-2)', borderRadius: '8px', textAlign: 'center' }}>
