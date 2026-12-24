@@ -81,13 +81,15 @@ export async function PATCH(req: NextRequest) {
                     select: {
                         id: true,
                         previousDueFee: true,
+                        miscFee: true,
                         scholarshipScheme: true,
                     }
                 })
 
                 for (const stu of classStudents) {
                     const prevDue = stu.previousDueFee || 0
-                    const newTotalFee = stu.scholarshipScheme === 'RTE' ? prevDue : parsedFee + prevDue
+                    const misc = stu.miscFee || 0
+                    const newTotalFee = stu.scholarshipScheme === 'RTE' ? prevDue + misc : parsedFee + prevDue + misc
                     await tx.student.update({
                         where: { id: stu.id },
                         data: { totalFee: newTotalFee }

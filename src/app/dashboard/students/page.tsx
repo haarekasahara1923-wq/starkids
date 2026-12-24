@@ -17,6 +17,7 @@ interface Student {
     totalFee: number
     paidFee: number
     previousDueFee?: number
+    miscFee?: number
     status: string
     admissionDate: string
     fatherName: string
@@ -69,8 +70,9 @@ export default function StudentsPage() {
     const startEditStudent = (s: Student) => {
         setSelectedStudent(s)
         const prevDue = Number(s.previousDueFee) || 0
+        const misc = Number(s.miscFee) || 0
         const total = Number(s.totalFee) || 0
-        const base = Math.max(0, total - prevDue)
+        const base = Math.max(0, total - prevDue - misc)
         const autoDobWords = s.dobInWords || (s.dob ? convertDateToWords(s.dob) : '')
         // Determine feeWaiver from scholarshipScheme stored value
         // baseFee already reflects net fee after waiver; feeWaiver is stored separately
@@ -84,6 +86,7 @@ export default function StudentsPage() {
             aparId: cleanGovtId(s.aparId),
             baseFee: base,
             previousDueFee: prevDue > 0 ? prevDue : '',
+            miscFee: misc > 0 ? misc : '',
             totalFee: total,
             feeWaiver: '',
             scholarshipScheme: s.scholarshipScheme || '',
@@ -2238,15 +2241,16 @@ export default function StudentsPage() {
                                                     onChange={e => {
                                                         const scheme = e.target.value
                                                         const prevNum = parseFloat(editForm.previousDueFee) || 0
+                                                        const miscNum = parseFloat(editForm.miscFee) || 0
                                                         if (scheme === 'RTE') {
-                                                            // RTE: full session fee waived → total = prevDue only
+                                                            // RTE: full session fee waived → total = prevDue + miscFee
                                                             const sessionFee = parseFloat(editForm.baseFee) || 0
                                                             setEditForm({
                                                                 ...editForm,
                                                                 scholarshipScheme: scheme,
                                                                 feeWaiver: sessionFee.toString(),
                                                                 baseFee: 0,
-                                                                totalFee: prevNum
+                                                                totalFee: prevNum + miscNum
                                                             })
                                                         } else if (scheme === '') {
                                                             // No scheme — reset waiver
@@ -2279,6 +2283,7 @@ export default function StudentsPage() {
                                                             const waiverStr = e.target.value
                                                             const waiverNum = waiverStr === '' ? 0 : (parseFloat(waiverStr) || 0)
                                                             const prevNum = parseFloat(editForm.previousDueFee) || 0
+                                                            const miscNum = parseFloat(editForm.miscFee) || 0
                                                             // baseFee = originalSessionFee - waiver
                                                             const origSession = (parseFloat(editForm.baseFee) || 0) + (parseFloat(editForm.feeWaiver) || 0)
                                                             const newBase = Math.max(0, origSession - waiverNum)
@@ -2286,7 +2291,7 @@ export default function StudentsPage() {
                                                                 ...editForm,
                                                                 feeWaiver: waiverStr,
                                                                 baseFee: newBase,
-                                                                totalFee: newBase + prevNum
+                                                                totalFee: newBase + prevNum + miscNum
                                                             })
                                                         }}
                                                     />
@@ -2314,10 +2319,11 @@ export default function StudentsPage() {
                                                 const val = e.target.value
                                                 const baseNum = val === '' ? 0 : (parseFloat(val) || 0)
                                                 const prevNum = parseFloat(editForm.previousDueFee) || 0
+                                                const miscNum = parseFloat(editForm.miscFee) || 0
                                                 setEditForm({
                                                     ...editForm,
                                                     baseFee: val,
-                                                    totalFee: baseNum + prevNum
+                                                    totalFee: baseNum + prevNum + miscNum
                                                 })
                                             }} 
                                         />
@@ -2336,10 +2342,34 @@ export default function StudentsPage() {
                                                 const val = e.target.value
                                                 const prevNum = val === '' ? 0 : (parseFloat(val) || 0)
                                                 const baseNum = parseFloat(editForm.baseFee) || 0
+                                                const miscNum = parseFloat(editForm.miscFee) || 0
                                                 setEditForm({
                                                     ...editForm,
                                                     previousDueFee: val,
-                                                    totalFee: baseNum + prevNum
+                                                    totalFee: baseNum + prevNum + miscNum
+                                                })
+                                            }} 
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="label" style={{ fontWeight: 700, color: '#6366f1' }}>
+                                            ➕ Misc. Fee (₹) [Other Amounts]
+                                        </label>
+                                        <input 
+                                            type="number" 
+                                            className="input" 
+                                            placeholder="Books, Uniform, Exam, Other..."
+                                            style={{ borderColor: '#6366f1', fontWeight: 600 }}
+                                            value={editForm.miscFee ?? ''} 
+                                            onChange={e => {
+                                                const val = e.target.value
+                                                const miscNum = val === '' ? 0 : (parseFloat(val) || 0)
+                                                const baseNum = parseFloat(editForm.baseFee) || 0
+                                                const prevNum = parseFloat(editForm.previousDueFee) || 0
+                                                setEditForm({
+                                                    ...editForm,
+                                                    miscFee: val,
+                                                    totalFee: baseNum + prevNum + miscNum
                                                 })
                                             }} 
                                         />
@@ -2352,10 +2382,10 @@ export default function StudentsPage() {
                                                 </div>
                                                 <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '2px' }}>
                                                     {editForm.scholarshipScheme === 'RTE'
-                                                        ? `RTE Waiver Applied — Session Fee Waived + Prev Due ₹${Number(editForm.previousDueFee || 0).toLocaleString('en-IN')}`
+                                                        ? `RTE Waiver Applied — Session Fee Waived + Prev Due ₹${Number(editForm.previousDueFee || 0).toLocaleString('en-IN')} + Misc. Fee ₹${Number(editForm.miscFee || 0).toLocaleString('en-IN')}`
                                                         : editForm.scholarshipScheme && editForm.feeWaiver
-                                                            ? `Session ₹${Number(editForm.baseFee || 0).toLocaleString('en-IN')} (after ₹${Number(editForm.feeWaiver || 0).toLocaleString('en-IN')} waiver) + Prev Due ₹${Number(editForm.previousDueFee || 0).toLocaleString('en-IN')}`
-                                                            : `Session ₹${Number(editForm.baseFee || 0).toLocaleString('en-IN')} + Prev Due ₹${Number(editForm.previousDueFee || 0).toLocaleString('en-IN')}`
+                                                            ? `Session ₹${Number(editForm.baseFee || 0).toLocaleString('en-IN')} (after ₹${Number(editForm.feeWaiver || 0).toLocaleString('en-IN')} waiver) + Prev Due ₹${Number(editForm.previousDueFee || 0).toLocaleString('en-IN')} + Misc. Fee ₹${Number(editForm.miscFee || 0).toLocaleString('en-IN')}`
+                                                            : `Session ₹${Number(editForm.baseFee || 0).toLocaleString('en-IN')} + Prev Due ₹${Number(editForm.previousDueFee || 0).toLocaleString('en-IN')} + Misc. Fee ₹${Number(editForm.miscFee || 0).toLocaleString('en-IN')}`
                                                     } = ₹{Number(editForm.totalFee || 0).toLocaleString('en-IN')}
                                                 </div>
                                             </div>

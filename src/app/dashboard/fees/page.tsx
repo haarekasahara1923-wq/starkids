@@ -14,6 +14,7 @@ interface Student {
     totalFee: number
     paidFee: number
     previousDueFee?: number
+    miscFee?: number
     status: string
     fatherName?: string
     studentId?: string
@@ -239,12 +240,12 @@ export default function FeesPage() {
             ['Total Outstanding Dues', formatCurrency(totalDue)],
             ['Total Collected', formatCurrency(totalCollected)],
             [],
-            ['Scholar No.', 'Student Name', 'Phone', 'Parent Phone', 'Course', 'Prev Due (INR)', 'Total Fee (INR)', 'Paid Fee (INR)', 'Pending Due (INR)', 'Payment %', 'Status']
+            ['Scholar No.', 'Student Name', 'Phone', 'Parent Phone', 'Course', 'Prev Due (INR)', 'Misc. Fee (INR)', 'Total Fee (INR)', 'Paid Fee (INR)', 'Pending Due (INR)', 'Payment %', 'Status']
         ]
         list.forEach(s => {
             const pending = s.totalFee - s.paidFee
             const pct = s.totalFee > 0 ? Math.round((s.paidFee / s.totalFee) * 100) : 0
-            rows.push([s.scholarNo || s.studentId || '-', s.fullName, s.phone || '-', s.parentPhone || '-', s.courseName || '-', s.previousDueFee || 0, s.totalFee, s.paidFee, Math.max(0, pending), `${pct}%`, s.status])
+            rows.push([s.scholarNo || s.studentId || '-', s.fullName, s.phone || '-', s.parentPhone || '-', s.courseName || '-', s.previousDueFee || 0, s.miscFee || 0, s.totalFee, s.paidFee, Math.max(0, pending), `${pct}%`, s.status])
         })
         downloadCSV(`fees-${activeTab}-${timestamp}.csv`, rows)
     }
@@ -447,6 +448,11 @@ export default function FeesPage() {
                                                             Incl. Prev: {formatCurrency(s.previousDueFee)}
                                                         </div>
                                                     ) : null}
+                                                    {s.miscFee && s.miscFee > 0 ? (
+                                                        <div style={{ fontSize: '11px', color: '#6366f1', fontWeight: '700', marginTop: '2px' }} title="Miscellaneous Fee included">
+                                                            Incl. Misc: {formatCurrency(s.miscFee)}
+                                                        </div>
+                                                    ) : null}
                                                 </td>
                                                 <td style={{ color: '#10b981', fontWeight: '700' }}>{formatCurrency(s.paidFee)}</td>
                                                 <td style={{ color: pending > 0 ? '#ef4444' : '#10b981', fontWeight: '700' }}>
@@ -533,17 +539,25 @@ export default function FeesPage() {
                                 <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
                                     {/* Summary bar */}
                                     <div style={{ padding: '14px 16px', background: 'var(--surface-2)', borderRadius: '12px', border: '1px solid var(--border)' }}>
-                                        <div style={{ display: 'grid', gridTemplateColumns: selectedStudentForFees.previousDueFee && selectedStudentForFees.previousDueFee > 0 ? 'repeat(4, 1fr)' : 'repeat(3, 1fr)', gap: '10px', textAlign: 'center' }}>
-                                            {selectedStudentForFees.previousDueFee && selectedStudentForFees.previousDueFee > 0 ? (
+                                        <div style={{ display: 'grid', gridTemplateColumns: `repeat(${3 + (selectedStudentForFees.previousDueFee && selectedStudentForFees.previousDueFee > 0 ? 1 : 0) + (selectedStudentForFees.miscFee && selectedStudentForFees.miscFee > 0 ? 1 : 0)}, 1fr)`, gap: '10px', textAlign: 'center' }}>
+                                            {(selectedStudentForFees.previousDueFee && selectedStudentForFees.previousDueFee > 0) || (selectedStudentForFees.miscFee && selectedStudentForFees.miscFee > 0) ? (
                                                 <>
                                                     <div style={{ padding: '8px', background: 'var(--surface)', borderRadius: '8px', border: '1px solid var(--border)' }}>
                                                         <div style={{ fontSize: '10px', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: '800' }}>Current Session</div>
-                                                        <div style={{ fontSize: '14px', fontWeight: '800', color: 'var(--text-primary)' }}>{formatCurrency(Math.max(0, selectedStudentForFees.totalFee - (selectedStudentForFees.previousDueFee || 0)))}</div>
+                                                        <div style={{ fontSize: '14px', fontWeight: '800', color: 'var(--text-primary)' }}>{formatCurrency(Math.max(0, selectedStudentForFees.totalFee - (selectedStudentForFees.previousDueFee || 0) - (selectedStudentForFees.miscFee || 0)))}</div>
                                                     </div>
-                                                    <div style={{ padding: '8px', background: 'rgba(245,158,11,0.08)', borderRadius: '8px', border: '1px solid rgba(245,158,11,0.25)' }}>
-                                                        <div style={{ fontSize: '10px', color: '#f59e0b', textTransform: 'uppercase', fontWeight: '800' }}>Previous Due</div>
-                                                        <div style={{ fontSize: '14px', fontWeight: '800', color: '#f59e0b' }}>{formatCurrency(selectedStudentForFees.previousDueFee)}</div>
-                                                    </div>
+                                                    {selectedStudentForFees.previousDueFee && selectedStudentForFees.previousDueFee > 0 ? (
+                                                        <div style={{ padding: '8px', background: 'rgba(245,158,11,0.08)', borderRadius: '8px', border: '1px solid rgba(245,158,11,0.25)' }}>
+                                                            <div style={{ fontSize: '10px', color: '#f59e0b', textTransform: 'uppercase', fontWeight: '800' }}>Previous Due</div>
+                                                            <div style={{ fontSize: '14px', fontWeight: '800', color: '#f59e0b' }}>{formatCurrency(selectedStudentForFees.previousDueFee)}</div>
+                                                        </div>
+                                                    ) : null}
+                                                    {selectedStudentForFees.miscFee && selectedStudentForFees.miscFee > 0 ? (
+                                                        <div style={{ padding: '8px', background: 'rgba(99,102,241,0.08)', borderRadius: '8px', border: '1px solid rgba(99,102,241,0.25)' }}>
+                                                            <div style={{ fontSize: '10px', color: '#6366f1', textTransform: 'uppercase', fontWeight: '800' }}>Misc. Fee</div>
+                                                            <div style={{ fontSize: '14px', fontWeight: '800', color: '#6366f1' }}>{formatCurrency(selectedStudentForFees.miscFee)}</div>
+                                                        </div>
+                                                    ) : null}
                                                 </>
                                             ) : (
                                                 <div style={{ padding: '8px', background: 'var(--surface)', borderRadius: '8px', border: '1px solid var(--border)' }}>

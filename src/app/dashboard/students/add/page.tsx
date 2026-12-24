@@ -85,7 +85,7 @@ export default function AddStudentPage() {
         courseId: '', batchId: '',
         admissionDate: new Date().toISOString().split('T')[0],
         firstAdmissionClass: '', firstAdmissionDate: '', scholarshipScheme: '',
-        feePlan: 'Annual', totalFee: '', feeWaiver: '', previousDueFee: '', notes: '',
+        feePlan: 'Annual', totalFee: '', feeWaiver: '', previousDueFee: '', miscFee: '', notes: '',
         aadhaarNo: '', penId: '', aparId: '', samagraId: '',
         bankName: '', bankAccountNo: '', ifsc: '', subjectGroup: '', photo: '',
         aadhaarFront: '', aadhaarBack: '', samagraIdDoc: '', aparIdDoc: '', penIdDoc: '', bankPassbook: ''
@@ -597,13 +597,14 @@ export default function AddStudentPage() {
                                         newFeeWaiver = classFee.toString();
                                     }
                                     const prevDue = parseFloat(form.previousDueFee) || 0;
+                                    const misc = parseFloat(form.miscFee) || 0;
                                     const netCourseFee = Math.max(0, classFee - waiver);
                                     setForm({ 
                                         ...form, 
                                         courseId, 
                                         batchId: '', 
                                         feeWaiver: newFeeWaiver,
-                                        totalFee: selectedCourse ? (netCourseFee + prevDue).toString() : '' 
+                                        totalFee: selectedCourse ? (netCourseFee + prevDue + misc).toString() : '' 
                                     });
                                 }} 
                                 required 
@@ -637,10 +638,11 @@ export default function AddStudentPage() {
                             <input className="input" placeholder="e.g. RT" value={form.scholarshipScheme} onChange={e => {
                                 const val = e.target.value;
                                 const prevDue = parseFloat(form.previousDueFee) || 0;
+                                const misc = parseFloat(form.miscFee) || 0;
                                 if (val.toUpperCase() === 'RT') {
                                      const selectedCourse = courses.find(c => c.id === form.courseId);
                                      const classFee = selectedCourse ? selectedCourse.fees : 0;
-                                     setForm({...form, scholarshipScheme: val, feeWaiver: classFee.toString(), totalFee: prevDue.toString() });
+                                     setForm({...form, scholarshipScheme: val, feeWaiver: classFee.toString(), totalFee: (prevDue + misc).toString() });
                                 } else {
                                      setForm({...form, scholarshipScheme: val});
                                 }
@@ -661,11 +663,12 @@ export default function AddStudentPage() {
                                 const selectedCourse = courses.find(c => c.id === form.courseId);
                                 const classFee = selectedCourse ? selectedCourse.fees : 0;
                                 const prevDue = parseFloat(form.previousDueFee) || 0;
+                                const misc = parseFloat(form.miscFee) || 0;
                                 const netCourseFee = Math.max(0, classFee - waiver);
                                 setForm({ 
                                     ...form, 
                                     feeWaiver: waiverStr,
-                                    totalFee: selectedCourse ? (netCourseFee + prevDue).toString() : form.totalFee
+                                    totalFee: selectedCourse ? (netCourseFee + prevDue + misc).toString() : form.totalFee
                                 });
                             }} />
                         </Field>
@@ -678,6 +681,7 @@ export default function AddStudentPage() {
                                 onChange={e => {
                                     const prevDueStr = e.target.value;
                                     const prevDue = parseFloat(prevDueStr) || 0;
+                                    const misc = parseFloat(form.miscFee) || 0;
                                     const selectedCourse = courses.find(c => c.id === form.courseId);
                                     const classFee = selectedCourse ? selectedCourse.fees : 0;
                                     const waiver = parseFloat(form.feeWaiver) || 0;
@@ -685,12 +689,39 @@ export default function AddStudentPage() {
                                     setForm({
                                         ...form,
                                         previousDueFee: prevDueStr,
-                                        totalFee: selectedCourse ? (netCourseFee + prevDue).toString() : form.totalFee
+                                        totalFee: selectedCourse ? (netCourseFee + prevDue + misc).toString() : form.totalFee
                                     });
                                 }} 
                             />
                             <div style={{ fontSize: '11px', color: '#f59e0b', marginTop: '4px', fontWeight: '600' }}>
                                 ⚠️ Any previous session due fee entered here will be added to total student fee.
+                            </div>
+                        </Field>
+                        <Field label="Misc. Fee (₹) [Other Amounts]">
+                            <input 
+                                className="input" 
+                                type="number" 
+                                placeholder="0" 
+                                value={form.miscFee} 
+                                onChange={e => {
+                                    const miscStr = e.target.value;
+                                    const misc = parseFloat(miscStr) || 0;
+                                    const prevDue = parseFloat(form.previousDueFee) || 0;
+                                    const selectedCourse = courses.find(c => c.id === form.courseId);
+                                    const classFee = selectedCourse ? selectedCourse.fees : 0;
+                                    const waiver = parseFloat(form.feeWaiver) || 0;
+                                    const netCourseFee = Math.max(0, classFee - waiver);
+                                    setForm({
+                                        ...form,
+                                        miscFee: miscStr,
+                                        totalFee: selectedCourse
+                                            ? (netCourseFee + prevDue + misc).toString()
+                                            : (prevDue + misc > 0 ? (prevDue + misc).toString() : form.totalFee)
+                                    });
+                                }} 
+                            />
+                            <div style={{ fontSize: '11px', color: '#6366f1', marginTop: '4px', fontWeight: '600' }}>
+                                ➕ Other charges (Books, Uniform, Exam, ID, etc.) added to Total Fee.
                             </div>
                         </Field>
                         <Field label="Subject Group">
@@ -714,11 +745,11 @@ export default function AddStudentPage() {
                                 );
                             })()}
                         </Field>
-                        <Field label="Total Fee (₹) [After Waiver + Previous Due]">
+                        <Field label="Total Fee (₹) [After Waiver + Prev Due + Misc. Fee]">
                             <input className="input" type="number" placeholder="45000" value={form.totalFee} onChange={e => setForm({ ...form, totalFee: e.target.value })} />
                             {form.courseId && (
                                 <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '4px' }}>
-                                    Base: ₹{courses.find(c => c.id === form.courseId)?.fees || 0} − Waiver: ₹{parseFloat(form.feeWaiver) || 0} + Prev Due: ₹{parseFloat(form.previousDueFee) || 0}
+                                    Base: ₹{courses.find(c => c.id === form.courseId)?.fees || 0} − Waiver: ₹{parseFloat(form.feeWaiver) || 0} + Prev Due: ₹{parseFloat(form.previousDueFee) || 0} + Misc. Fee: ₹{parseFloat(form.miscFee) || 0}
                                 </div>
                             )}
                         </Field>

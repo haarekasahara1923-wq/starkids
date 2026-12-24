@@ -115,7 +115,7 @@ export async function POST(req: NextRequest) {
         const body = await req.json()
         const { 
             fullName, phone, courseId, batchId, fatherName, motherName, parentPhone, email, address, gender, dob, 
-            admissionDate, feePlan, totalFee, previousDueFee, notes, aadhaarNo, penId, aparId, samagraId,
+            admissionDate, feePlan, totalFee, previousDueFee, miscFee, notes, aadhaarNo, penId, aparId, samagraId,
             scholarNo, caste, dobInWords, medium, firstAdmissionClass, firstAdmissionDate, scholarshipScheme, 
             bankName, bankAccountNo, ifsc, subjectGroup, photo,
             aadhaarFront, aadhaarBack, samagraIdDoc, aparIdDoc, penIdDoc, bankPassbook
@@ -211,9 +211,10 @@ export async function POST(req: NextRequest) {
                 admissionDate: admissionDate ? new Date(admissionDate) : new Date(),
                 feePlan: feePlan || '',
                 previousDueFee: previousDueFee && !isNaN(parseFloat(previousDueFee)) ? parseFloat(previousDueFee) : 0,
+                miscFee: miscFee && !isNaN(parseFloat(miscFee)) ? parseFloat(miscFee) : 0,
                 totalFee: totalFee && !isNaN(parseFloat(totalFee)) 
                     ? parseFloat(totalFee) 
-                    : ((course.fees || 0) + (previousDueFee && !isNaN(parseFloat(previousDueFee)) ? parseFloat(previousDueFee) : 0)),
+                    : ((course.fees || 0) + (previousDueFee && !isNaN(parseFloat(previousDueFee)) ? parseFloat(previousDueFee) : 0) + (miscFee && !isNaN(parseFloat(miscFee)) ? parseFloat(miscFee) : 0)),
                 paidFee: 0,
                 status: 'ACTIVE',
                 notes: notes || '',
@@ -276,7 +277,7 @@ export async function PATCH(req: NextRequest) {
         const body = await req.json()
         const { 
             id, fullName, phone, courseId, batchId, status, fatherName, motherName, parentPhone, email, 
-            totalFee, previousDueFee, admissionDate, notes, scholarNo, dob, dobInWords, gender, caste, medium, 
+            totalFee, previousDueFee, miscFee, admissionDate, notes, scholarNo, dob, dobInWords, gender, caste, medium, 
             aadhaarNo, samagraId, penId, aparId, bankName, bankAccountNo, ifsc, subjectGroup, photo,
             aadhaarFront, aadhaarBack, samagraIdDoc, aparIdDoc, penIdDoc, bankPassbook, scholarshipScheme
         } = body
@@ -295,18 +296,27 @@ export async function PATCH(req: NextRequest) {
             updatedPreviousDueFee = previousDueFee === '' ? 0 : (parseFloat(previousDueFee) || 0)
         }
 
+        let updatedMiscFee: number | undefined = undefined
+        if (miscFee !== undefined) {
+            updatedMiscFee = miscFee === '' ? 0 : (parseFloat(miscFee) || 0)
+        }
+
         let updatedTotalFee: number | undefined = undefined
         const { baseFee } = body
-        if (baseFee !== undefined && previousDueFee !== undefined) {
+        if (baseFee !== undefined && (previousDueFee !== undefined || miscFee !== undefined)) {
             const b = baseFee === '' ? 0 : (parseFloat(baseFee) || 0)
-            const p = previousDueFee === '' ? 0 : (parseFloat(previousDueFee) || 0)
-            updatedTotalFee = b + p
+            const p = previousDueFee !== undefined ? (previousDueFee === '' ? 0 : (parseFloat(previousDueFee) || 0)) : (existingStudent.previousDueFee || 0)
+            const m = miscFee !== undefined ? (miscFee === '' ? 0 : (parseFloat(miscFee) || 0)) : (existingStudent.miscFee || 0)
+            updatedTotalFee = b + p + m
         } else if (totalFee !== undefined) {
             updatedTotalFee = parseFloat(totalFee) || 0
-        } else if (updatedPreviousDueFee !== undefined) {
+        } else if (updatedPreviousDueFee !== undefined || updatedMiscFee !== undefined) {
             const oldPrev = existingStudent.previousDueFee || 0
-            const currentBase = Math.max(0, (existingStudent.totalFee || 0) - oldPrev)
-            updatedTotalFee = currentBase + updatedPreviousDueFee
+            const oldMisc = existingStudent.miscFee || 0
+            const currentBase = Math.max(0, (existingStudent.totalFee || 0) - oldPrev - oldMisc)
+            const nextPrev = updatedPreviousDueFee !== undefined ? updatedPreviousDueFee : oldPrev
+            const nextMisc = updatedMiscFee !== undefined ? updatedMiscFee : oldMisc
+            updatedTotalFee = currentBase + nextPrev + nextMisc
         }
 
         if (scholarNo !== undefined) {
@@ -343,6 +353,7 @@ export async function PATCH(req: NextRequest) {
                 email,
                 totalFee: updatedTotalFee !== undefined ? updatedTotalFee : undefined,
                 previousDueFee: updatedPreviousDueFee !== undefined ? updatedPreviousDueFee : undefined,
+                miscFee: updatedMiscFee !== undefined ? updatedMiscFee : undefined,
                 admissionDate: admissionDate ? new Date(admissionDate) : undefined,
                 notes,
                 scholarNo: scholarNo !== undefined ? (scholarNo ? String(scholarNo).trim() : '') : undefined,
