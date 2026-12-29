@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 export const dynamic = 'force-dynamic'
 import { requireAuth, requireWriteAccess, checkPlanLimit } from '@/app/api/middleware'
 import { prisma } from '@/lib/prisma'
-import { cleanGovtId, convertDateToWords } from '@/lib/utils'
+import { cleanGovtId, convertDateToWords, roundUpDueFee } from '@/lib/utils'
 
 export async function GET(req: NextRequest) {
     const { error, user } = requireAuth(req)
@@ -43,7 +43,7 @@ export async function GET(req: NextRequest) {
         const students = await prisma.student.findMany({
             where,
             include: {
-                course: { select: { name: true, subjects: true } },
+                course: { select: { name: true, subjects: true, fees: true } },
                 batch: { select: { name: true } },
                 parentLinks: { include: { user: { select: { email: true, plainPassword: true } } } },
                 examResults: { include: { exam: true } }
@@ -71,6 +71,7 @@ export async function GET(req: NextRequest) {
             return {
                 ...s,
                 courseName: s.course?.name || '',
+                courseFee: s.course?.fees || 0,
                 courseSubjects: s.course?.subjects || [],
                 batchName: s.batch?.name || '',
                 dobInWords: s.dobInWords || (s.dob ? convertDateToWords(s.dob) : ''),
@@ -115,7 +116,7 @@ export async function POST(req: NextRequest) {
         const body = await req.json()
         const { 
             fullName, phone, courseId, batchId, fatherName, motherName, parentPhone, email, address, gender, dob, 
-            admissionDate, feePlan, totalFee, previousDueFee, miscFee, notes, aadhaarNo, penId, aparId, samagraId,
+            admissionDate, feePlan, totalFee, previousDueFee, miscFee, feeWaiver, notes, aadhaarNo, penId, aparId, samagraId,
             scholarNo, caste, dobInWords, medium, firstAdmissionClass, firstAdmissionDate, scholarshipScheme, 
             bankName, bankAccountNo, ifsc, subjectGroup, photo,
             aadhaarFront, aadhaarBack, samagraIdDoc, aparIdDoc, penIdDoc, bankPassbook
@@ -212,9 +213,14 @@ export async function POST(req: NextRequest) {
                 feePlan: feePlan || '',
                 previousDueFee: previousDueFee && !isNaN(parseFloat(previousDueFee)) ? parseFloat(previousDueFee) : 0,
                 miscFee: miscFee && !isNaN(parseFloat(miscFee)) ? parseFloat(miscFee) : 0,
-                totalFee: totalFee && !isNaN(parseFloat(totalFee)) 
-                    ? parseFloat(totalFee) 
-                    : ((course.fees || 0) + (previousDueFee && !isNaN(parseFloat(previousDueFee)) ? parseFloat(previousDueFee) : 0) + (miscFee && !isNaN(parseFloat(miscFee)) ? parseFloat(miscFee) : 0)),
+                feeWaiver: feeWaiver && !isNaN(parseFloat(feeWaiver)) ? parseFloat(feeWaiver) : 0,
+                totalFee: roundUpDueFee(
+                    totalFee && !isNaN(parseFloat(totalFee))
+                        ? parseFloat(totalFee)
+                        : (Math.max(0, (course.fees || 0) - (feeWaiver && !isNaN(parseFloat(feeWaiver)) ? parseFloat(feeWaiver) : 0))
+                            + (previousDueFee && !isNaN(parseFloat(previousDueFee)) ? parseFloat(previousDueFee) : 0)
+                            + (miscFee && !isNaN(parseFloat(miscFee)) ? parseFloat(miscFee) : 0))
+                ),
                 paidFee: 0,
                 status: 'ACTIVE',
                 notes: notes || '',
@@ -277,7 +283,7 @@ export async function PATCH(req: NextRequest) {
         const body = await req.json()
         const { 
             id, fullName, phone, courseId, batchId, status, fatherName, motherName, parentPhone, email, 
-            totalFee, previousDueFee, miscFee, admissionDate, notes, scholarNo, dob, dobInWords, gender, caste, medium, 
+            totalFee, previousDueFee, miscFee, feeWaiver, admissionDate, notes, scholarNo, dob, dobInWords, gender, caste, medium, 
             aadhaarNo, samagraId, penId, aparId, bankName, bankAccountNo, ifsc, subjectGroup, photo,
             aadhaarFront, aadhaarBack, samagraIdDoc, aparIdDoc, penIdDoc, bankPassbook, scholarshipScheme
         } = body
@@ -301,22 +307,34 @@ export async function PATCH(req: NextRequest) {
             updatedMiscFee = miscFee === '' ? 0 : (parseFloat(miscFee) || 0)
         }
 
+        let updatedFeeWaiver: number | undefined = undefined
+        if (feeWaiver !== undefined) {
+            updatedFeeWaiver = feeWaiver === '' ? 0 : (parseFloat(feeWaiver) || 0)
+        }
+
         let updatedTotalFee: number | undefined = undefined
         const { baseFee } = body
-        if (baseFee !== undefined && (previousDueFee !== undefined || miscFee !== undefined)) {
-            const b = baseFee === '' ? 0 : (parseFloat(baseFee) || 0)
-            const p = previousDueFee !== undefined ? (previousDueFee === '' ? 0 : (parseFloat(previousDueFee) || 0)) : (existingStudent.previousDueFee || 0)
-            const m = miscFee !== undefined ? (miscFee === '' ? 0 : (parseFloat(miscFee) || 0)) : (existingStudent.miscFee || 0)
-            updatedTotalFee = b + p + m
+        if (baseFee !== undefined || feeWaiver !== undefined || previousDueFee !== undefined || miscFee !== undefined || scholarshipScheme !== undefined) {
+            const targetCourse = await prisma.course.findFirst({
+                where: { id: courseId || existingStudent.courseId, tenantId: user!.tenantId },
+                select: { fees: true }
+            })
+            const classFee = targetCourse?.fees || 0
+            const nextScheme = (scholarshipScheme !== undefined ? scholarshipScheme : (existingStudent.scholarshipScheme || '')).toUpperCase()
+            const nextPrev = updatedPreviousDueFee !== undefined ? updatedPreviousDueFee : (existingStudent.previousDueFee || 0)
+            const nextMisc = updatedMiscFee !== undefined ? updatedMiscFee : (existingStudent.miscFee || 0)
+            const nextWaiver = nextScheme === 'RTE'
+                ? classFee
+                : (updatedFeeWaiver !== undefined ? updatedFeeWaiver : (existingStudent.feeWaiver || 0))
+            if (nextScheme === 'RTE') updatedFeeWaiver = classFee
+
+            const computedBase = baseFee !== undefined
+                ? (baseFee === '' ? 0 : (parseFloat(baseFee) || 0))
+                : Math.max(0, classFee - nextWaiver)
+
+            updatedTotalFee = roundUpDueFee(computedBase + nextPrev + nextMisc)
         } else if (totalFee !== undefined) {
-            updatedTotalFee = parseFloat(totalFee) || 0
-        } else if (updatedPreviousDueFee !== undefined || updatedMiscFee !== undefined) {
-            const oldPrev = existingStudent.previousDueFee || 0
-            const oldMisc = existingStudent.miscFee || 0
-            const currentBase = Math.max(0, (existingStudent.totalFee || 0) - oldPrev - oldMisc)
-            const nextPrev = updatedPreviousDueFee !== undefined ? updatedPreviousDueFee : oldPrev
-            const nextMisc = updatedMiscFee !== undefined ? updatedMiscFee : oldMisc
-            updatedTotalFee = currentBase + nextPrev + nextMisc
+            updatedTotalFee = roundUpDueFee(parseFloat(totalFee) || 0)
         }
 
         if (scholarNo !== undefined) {
@@ -354,6 +372,7 @@ export async function PATCH(req: NextRequest) {
                 totalFee: updatedTotalFee !== undefined ? updatedTotalFee : undefined,
                 previousDueFee: updatedPreviousDueFee !== undefined ? updatedPreviousDueFee : undefined,
                 miscFee: updatedMiscFee !== undefined ? updatedMiscFee : undefined,
+                feeWaiver: updatedFeeWaiver !== undefined ? updatedFeeWaiver : undefined,
                 admissionDate: admissionDate ? new Date(admissionDate) : undefined,
                 notes,
                 scholarNo: scholarNo !== undefined ? (scholarNo ? String(scholarNo).trim() : '') : undefined,

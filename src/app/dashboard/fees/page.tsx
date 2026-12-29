@@ -1,7 +1,7 @@
 'use client'
 import { useState, useEffect } from 'react'
 import { useAuth } from '@/contexts/AuthContext'
-import { formatCurrency } from '@/lib/utils'
+import { formatCurrency, roundUpDueFee } from '@/lib/utils'
 import { downloadCSV, generateAndPrintPDF } from '@/lib/reportExport'
 import { openFeeReceiptsPrintWindow, FeeReceiptItem, convertAmountToWords as convertToWords } from '@/lib/feeReceiptHelpers'
 
@@ -15,6 +15,7 @@ interface Student {
     paidFee: number
     previousDueFee?: number
     miscFee?: number
+    feeWaiver?: number
     status: string
     fatherName?: string
     studentId?: string
@@ -127,9 +128,9 @@ export default function FeesPage() {
         fetchStudents()
     }, [token])
 
-    const outstanding = students.filter(s => s.totalFee > s.paidFee).sort((a, b) => (b.totalFee - b.paidFee) - (a.totalFee - a.paidFee))
-    const paid = students.filter(s => s.paidFee >= s.totalFee)
-    const totalDue = outstanding.reduce((s, st) => s + (st.totalFee - st.paidFee), 0)
+    const outstanding = students.filter(s => roundUpDueFee(Math.max(0, s.totalFee - s.paidFee)) > 0).sort((a, b) => (b.totalFee - b.paidFee) - (a.totalFee - a.paidFee))
+    const paid = students.filter(s => roundUpDueFee(Math.max(0, s.totalFee - s.paidFee)) === 0)
+    const totalDue = outstanding.reduce((s, st) => s + roundUpDueFee(Math.max(0, st.totalFee - st.paidFee)), 0)
     const totalCollected = students.reduce((s, st) => s + st.paidFee, 0)
 
     const sendWhatsAppReminder = (student: Student) => {
@@ -243,9 +244,10 @@ export default function FeesPage() {
             ['Scholar No.', 'Student Name', 'Phone', 'Parent Phone', 'Course', 'Prev Due (INR)', 'Misc. Fee (INR)', 'Total Fee (INR)', 'Paid Fee (INR)', 'Pending Due (INR)', 'Payment %', 'Status']
         ]
         list.forEach(s => {
-            const pending = s.totalFee - s.paidFee
-            const pct = s.totalFee > 0 ? Math.round((s.paidFee / s.totalFee) * 100) : 0
-            rows.push([s.scholarNo || s.studentId || '-', s.fullName, s.phone || '-', s.parentPhone || '-', s.courseName || '-', s.previousDueFee || 0, s.miscFee || 0, s.totalFee, s.paidFee, Math.max(0, pending), `${pct}%`, s.status])
+            const netTotal = roundUpDueFee(s.totalFee)
+            const pending = roundUpDueFee(Math.max(0, s.totalFee - s.paidFee))
+            const pct = netTotal > 0 ? Math.min(100, Math.round((s.paidFee / netTotal) * 100)) : 0
+            rows.push([s.scholarNo || s.studentId || '-', s.fullName, s.phone || '-', s.parentPhone || '-', s.courseName || '-', s.previousDueFee || 0, s.miscFee || 0, netTotal, s.paidFee, pending, `${pct}%`, s.status])
         })
         downloadCSV(`fees-${activeTab}-${timestamp}.csv`, rows)
     }
@@ -268,9 +270,10 @@ export default function FeesPage() {
                 title: `Fee Accounts (${list.length} Students)`,
                 headers: ['Scholar No.', 'Student Name', 'Phone', 'Course', 'Prev Due', 'Total Fee', 'Paid', 'Pending Due', 'Payment %'],
                 rows: list.map(s => {
-                    const pending = s.totalFee - s.paidFee
-                    const pct = s.totalFee > 0 ? Math.round((s.paidFee / s.totalFee) * 100) : 0
-                    return [s.scholarNo || s.studentId || '-', s.fullName, s.parentPhone || s.phone || '-', s.courseName, formatCurrency(s.previousDueFee || 0), formatCurrency(s.totalFee), formatCurrency(s.paidFee), pending > 0 ? formatCurrency(pending) : '✅ Clear', `${pct}%`]
+                    const netTotal = roundUpDueFee(s.totalFee)
+                    const pending = roundUpDueFee(Math.max(0, s.totalFee - s.paidFee))
+                    const pct = netTotal > 0 ? Math.min(100, Math.round((s.paidFee / netTotal) * 100)) : 0
+                    return [s.scholarNo || s.studentId || '-', s.fullName, s.parentPhone || s.phone || '-', s.courseName, formatCurrency(s.previousDueFee || 0), formatCurrency(netTotal), formatCurrency(s.paidFee), pending > 0 ? formatCurrency(pending) : '✅ Clear', `${pct}%`]
                 })
             }]
         })
@@ -403,8 +406,9 @@ export default function FeesPage() {
                                     </tr>
                                 ) : (
                                     getCurrentList().map(s => {
-                                        const pending = s.totalFee - s.paidFee
-                                        const pct = s.totalFee > 0 ? Math.round((s.paidFee / s.totalFee) * 100) : 0
+                                        const netTotal = roundUpDueFee(s.totalFee)
+                                        const pending = roundUpDueFee(Math.max(0, s.totalFee - s.paidFee))
+                                        const pct = netTotal > 0 ? Math.min(100, Math.round((s.paidFee / netTotal) * 100)) : 0
                                         return (
                                             <tr key={s.id}>
                                                 <td>
@@ -442,7 +446,12 @@ export default function FeesPage() {
                                                 </td>
                                                 <td style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>{s.courseName}</td>
                                                 <td style={{ fontWeight: '600', fontSize: '14px' }}>
-                                                    <div>{formatCurrency(s.totalFee)}</div>
+                                                    <div>{formatCurrency(netTotal)}</div>
+                                                    {s.feeWaiver && s.feeWaiver > 0 ? (
+                                                        <div style={{ fontSize: '11px', color: '#10b981', fontWeight: '700', marginTop: '2px' }} title="Scholarship / Fee Waiver deducted">
+                                                            Waiver: -{formatCurrency(s.feeWaiver)}
+                                                        </div>
+                                                    ) : null}
                                                     {s.previousDueFee && s.previousDueFee > 0 ? (
                                                         <div style={{ fontSize: '11px', color: '#f59e0b', fontWeight: '700', marginTop: '2px' }} title="Previous Year Due included">
                                                             Incl. Prev: {formatCurrency(s.previousDueFee)}
@@ -571,7 +580,7 @@ export default function FeesPage() {
                                             </div>
                                             <div style={{ padding: '8px', background: 'rgba(239,68,68,0.08)', borderRadius: '8px', border: '1px solid rgba(239,68,68,0.25)' }}>
                                                 <div style={{ fontSize: '10px', color: '#ef4444', textTransform: 'uppercase', fontWeight: '800' }}>Remaining</div>
-                                                <div style={{ fontSize: '14px', fontWeight: '800', color: '#ef4444' }}>{formatCurrency(Math.max(0, selectedStudentForFees.totalFee - selectedStudentForFees.paidFee))}</div>
+                                                <div style={{ fontSize: '14px', fontWeight: '800', color: '#ef4444' }}>{formatCurrency(roundUpDueFee(Math.max(0, selectedStudentForFees.totalFee - selectedStudentForFees.paidFee)))}</div>
                                             </div>
                                         </div>
                                         {selectedStudentForFees.previousDueFee && selectedStudentForFees.previousDueFee > 0 ? (

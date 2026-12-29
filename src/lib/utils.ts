@@ -13,6 +13,16 @@ export function formatCurrency(amount: number): string {
     }).format(amount)
 }
 
+/**
+ * Rounds up any fractional or non-round remaining/due fee to the upper 10
+ * (e.g. 10999 -> 11000, 10999.5 -> 11000, 12000 -> 12000).
+ */
+export function roundUpDueFee(amount: number): number {
+    if (!amount || amount <= 0) return 0
+    const c = Math.ceil(amount)
+    return c % 10 === 0 ? c : Math.ceil(c / 10) * 10
+}
+
 export function formatDate(date: Date | string): string {
     return new Intl.DateTimeFormat('en-IN', {
         day: '2-digit',

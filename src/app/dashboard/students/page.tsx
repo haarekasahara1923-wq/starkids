@@ -3,7 +3,7 @@ import React, { useState, useEffect, useRef, useMemo } from 'react'
 import { useAuth } from '@/contexts/AuthContext'
 import Link from 'next/link'
 import Script from 'next/script'
-import { formatDate, formatCurrency, convertDateToWords, cleanGovtId } from '@/lib/utils'
+import { formatDate, formatCurrency, convertDateToWords, cleanGovtId, roundUpDueFee } from '@/lib/utils'
 
 interface Student {
     id: string
@@ -18,6 +18,8 @@ interface Student {
     paidFee: number
     previousDueFee?: number
     miscFee?: number
+    feeWaiver?: number
+    courseFee?: number
     status: string
     admissionDate: string
     fatherName: string
@@ -72,11 +74,13 @@ export default function StudentsPage() {
         const prevDue = Number(s.previousDueFee) || 0
         const misc = Number(s.miscFee) || 0
         const total = Number(s.totalFee) || 0
-        const base = Math.max(0, total - prevDue - misc)
-        const autoDobWords = s.dobInWords || (s.dob ? convertDateToWords(s.dob) : '')
-        // Determine feeWaiver from scholarshipScheme stored value
-        // baseFee already reflects net fee after waiver; feeWaiver is stored separately
+        const classFee = Number(s.courseFee) || Math.max(0, total - prevDue - misc)
         const scheme = (s.scholarshipScheme || '').toUpperCase()
+        const isRTE = scheme === 'RTE'
+        const waiver = isRTE ? classFee : (Number(s.feeWaiver) || 0)
+        const base = isRTE ? 0 : Math.max(0, classFee - waiver)
+        const netTotal = roundUpDueFee(base + prevDue + misc)
+        const autoDobWords = s.dobInWords || (s.dob ? convertDateToWords(s.dob) : '')
         setEditForm({
             ...s,
             dobInWords: autoDobWords,
@@ -84,11 +88,12 @@ export default function StudentsPage() {
             samagraId: cleanGovtId(s.samagraId),
             penId: cleanGovtId(s.penId),
             aparId: cleanGovtId(s.aparId),
+            classFee,
             baseFee: base,
             previousDueFee: prevDue > 0 ? prevDue : '',
             miscFee: misc > 0 ? misc : '',
-            totalFee: total,
-            feeWaiver: '',
+            totalFee: netTotal,
+            feeWaiver: waiver > 0 ? waiver : '',
             scholarshipScheme: s.scholarshipScheme || '',
         })
         setIsEditing(true)
@@ -1767,8 +1772,9 @@ export default function StudentsPage() {
                                 </thead>
                                 <tbody>
                                     {sortedClasswiseStudents.map((s, idx) => {
-                                        const owing = s.totalFee - s.paidFee
-                                        const pct = s.totalFee > 0 ? Math.round((s.paidFee / s.totalFee) * 100) : 0
+                                        const netFee = roundUpDueFee(s.totalFee)
+                                        const owing = roundUpDueFee(Math.max(0, s.totalFee - s.paidFee))
+                                        const pct = netFee > 0 ? Math.round((s.paidFee / netFee) * 100) : 0
                                         return (
                                             <tr key={s.id}>
                                                 <td style={{ color: 'var(--text-muted)', fontSize: '12px' }}>{idx + 1}</td>
@@ -2066,8 +2072,9 @@ export default function StudentsPage() {
                             </thead>
                             <tbody>
                                 {sortedStudents.map(s => {
-                                    const owing = s.totalFee - s.paidFee
-                                    const pct = s.totalFee > 0 ? Math.round((s.paidFee / s.totalFee) * 100) : 0
+                                    const netFee = roundUpDueFee(s.totalFee)
+                                    const owing = roundUpDueFee(Math.max(0, s.totalFee - s.paidFee))
+                                    const pct = netFee > 0 ? Math.round((s.paidFee / netFee) * 100) : 0
                                     return (
                                         <tr key={s.id}>
                                             <td>
@@ -2242,26 +2249,24 @@ export default function StudentsPage() {
                                                         const scheme = e.target.value
                                                         const prevNum = parseFloat(editForm.previousDueFee) || 0
                                                         const miscNum = parseFloat(editForm.miscFee) || 0
+                                                        const classFee = Number(editForm.classFee) || Number(editForm.courseFee) || ((parseFloat(editForm.baseFee) || 0) + (parseFloat(editForm.feeWaiver) || 0))
                                                         if (scheme === 'RTE') {
-                                                            // RTE: full session fee waived → total = prevDue + miscFee
-                                                            const sessionFee = parseFloat(editForm.baseFee) || 0
                                                             setEditForm({
                                                                 ...editForm,
                                                                 scholarshipScheme: scheme,
-                                                                feeWaiver: sessionFee.toString(),
+                                                                feeWaiver: classFee.toString(),
                                                                 baseFee: 0,
-                                                                totalFee: prevNum + miscNum
+                                                                totalFee: roundUpDueFee(prevNum + miscNum)
                                                             })
                                                         } else if (scheme === '') {
-                                                            // No scheme — reset waiver
-                                                            const waiverNum = 0
                                                             setEditForm({
                                                                 ...editForm,
                                                                 scholarshipScheme: scheme,
                                                                 feeWaiver: '',
+                                                                baseFee: classFee,
+                                                                totalFee: roundUpDueFee(classFee + prevNum + miscNum)
                                                             })
                                                         } else {
-                                                            // Other — keep current waiver value
                                                             setEditForm({ ...editForm, scholarshipScheme: scheme })
                                                         }
                                                     }}
@@ -2284,14 +2289,13 @@ export default function StudentsPage() {
                                                             const waiverNum = waiverStr === '' ? 0 : (parseFloat(waiverStr) || 0)
                                                             const prevNum = parseFloat(editForm.previousDueFee) || 0
                                                             const miscNum = parseFloat(editForm.miscFee) || 0
-                                                            // baseFee = originalSessionFee - waiver
-                                                            const origSession = (parseFloat(editForm.baseFee) || 0) + (parseFloat(editForm.feeWaiver) || 0)
+                                                            const origSession = Number(editForm.classFee) || Number(editForm.courseFee) || ((parseFloat(editForm.baseFee) || 0) + (parseFloat(editForm.feeWaiver) || 0))
                                                             const newBase = Math.max(0, origSession - waiverNum)
                                                             setEditForm({
                                                                 ...editForm,
                                                                 feeWaiver: waiverStr,
                                                                 baseFee: newBase,
-                                                                totalFee: newBase + prevNum + miscNum
+                                                                totalFee: roundUpDueFee(newBase + prevNum + miscNum)
                                                             })
                                                         }}
                                                     />
@@ -2323,7 +2327,7 @@ export default function StudentsPage() {
                                                 setEditForm({
                                                     ...editForm,
                                                     baseFee: val,
-                                                    totalFee: baseNum + prevNum + miscNum
+                                                    totalFee: roundUpDueFee(baseNum + prevNum + miscNum)
                                                 })
                                             }} 
                                         />
@@ -2346,7 +2350,7 @@ export default function StudentsPage() {
                                                 setEditForm({
                                                     ...editForm,
                                                     previousDueFee: val,
-                                                    totalFee: baseNum + prevNum + miscNum
+                                                    totalFee: roundUpDueFee(baseNum + prevNum + miscNum)
                                                 })
                                             }} 
                                         />
@@ -2369,7 +2373,7 @@ export default function StudentsPage() {
                                                 setEditForm({
                                                     ...editForm,
                                                     miscFee: val,
-                                                    totalFee: baseNum + prevNum + miscNum
+                                                    totalFee: roundUpDueFee(baseNum + prevNum + miscNum)
                                                 })
                                             }} 
                                         />
@@ -2584,9 +2588,11 @@ export default function StudentsPage() {
                                             ['🎂 Date of Birth', selectedStudent.dob ? formatDate(selectedStudent.dob) : 'N/A'],
                                             ['📝 DOB in Words', selectedStudent.dobInWords || (selectedStudent.dob ? convertDateToWords(selectedStudent.dob) : 'N/A')],
                                             ['⏪ Previous Year Due Fee', formatCurrency(selectedStudent.previousDueFee || 0)],
-                                            ['💰 Total Fee', formatCurrency(selectedStudent.totalFee)],
+                                            ['➕ Misc. Fee', formatCurrency(selectedStudent.miscFee || 0)],
+                                            ['🎁 Fee Waiver / Scholarship', formatCurrency(selectedStudent.feeWaiver || 0)],
+                                            ['💰 Net Total Fee', formatCurrency(roundUpDueFee(selectedStudent.totalFee))],
                                             ['✅ Paid', formatCurrency(selectedStudent.paidFee)],
-                                            ['⚠️ Pending', formatCurrency(selectedStudent.totalFee - selectedStudent.paidFee)],
+                                            ['⚠️ Due Fee (Remaining)', formatCurrency(roundUpDueFee(Math.max(0, selectedStudent.totalFee - selectedStudent.paidFee)))],
                                             ['📅 Admission', selectedStudent.admissionDate ? formatDate(selectedStudent.admissionDate) : 'N/A'],
                                             ['🚩 Status', selectedStudent.status],
                                             ['🪪 Aadhaar No.', cleanGovtId(selectedStudent.aadhaarNo) || 'N/A'],

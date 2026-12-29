@@ -82,6 +82,7 @@ export async function PATCH(req: NextRequest) {
                         id: true,
                         previousDueFee: true,
                         miscFee: true,
+                        feeWaiver: true,
                         scholarshipScheme: true,
                     }
                 })
@@ -89,7 +90,10 @@ export async function PATCH(req: NextRequest) {
                 for (const stu of classStudents) {
                     const prevDue = stu.previousDueFee || 0
                     const misc = stu.miscFee || 0
-                    const newTotalFee = stu.scholarshipScheme === 'RTE' ? prevDue + misc : parsedFee + prevDue + misc
+                    const waiver = stu.feeWaiver || 0
+                    const newTotalFee = stu.scholarshipScheme === 'RTE'
+                        ? prevDue + misc
+                        : Math.max(0, parsedFee - waiver) + prevDue + misc
                     await tx.student.update({
                         where: { id: stu.id },
                         data: { totalFee: newTotalFee }
