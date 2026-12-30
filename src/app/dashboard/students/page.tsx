@@ -20,6 +20,7 @@ interface Student {
     miscFee?: number
     feeWaiver?: number
     courseFee?: number
+    photo?: string | null
     status: string
     admissionDate: string
     fatherName: string
@@ -67,6 +68,98 @@ export default function StudentsPage() {
     const [selectedStudent, setSelectedStudent] = useState<Student | null>(null)
     const [isEditing, setIsEditing] = useState(false)
     const [editForm, setEditForm] = useState<any>({})
+    const [cameraModalOpen, setCameraModalOpen] = useState(false)
+    const [cameraError, setCameraError] = useState('')
+    const videoRef = useRef<HTMLVideoElement | null>(null)
+    const streamRef = useRef<MediaStream | null>(null)
+
+    const stopCameraStream = () => {
+        if (streamRef.current) {
+            streamRef.current.getTracks().forEach(t => t.stop())
+            streamRef.current = null
+        }
+    }
+
+    const processPhotoDataUrl = (dataUrl: string) => {
+        const img = new Image()
+        img.onload = () => {
+            const canvas = document.createElement('canvas')
+            const ctx = canvas.getContext('2d')
+            const maxSize = 300
+            let w = img.width
+            let h = img.height
+            if (w > h) {
+                if (w > maxSize) { h *= maxSize / w; w = maxSize }
+            } else {
+                if (h > maxSize) { w *= maxSize / h; h = maxSize }
+            }
+            canvas.width = w
+            canvas.height = h
+            ctx?.drawImage(img, 0, 0, w, h)
+            const compressed = canvas.toDataURL('image/jpeg', 0.8)
+            setEditForm((prev: any) => ({ ...prev, photo: compressed }))
+        }
+        img.src = dataUrl
+    }
+
+    const openFilePhotoPicker = (useCameraCapture: boolean) => {
+        const input = document.createElement('input')
+        input.type = 'file'
+        input.accept = 'image/*'
+        if (useCameraCapture) input.capture = 'environment'
+        input.onchange = (ev: any) => {
+            const file = ev.target.files?.[0]
+            if (!file) return
+            const reader = new FileReader()
+            reader.onload = (re: any) => {
+                if (re.target?.result) processPhotoDataUrl(re.target.result)
+            }
+            reader.readAsDataURL(file)
+        }
+        input.click()
+    }
+
+    const handlePhotoSourceSelect = async (type: 'Camera' | 'Gallery') => {
+        if (type === 'Gallery') {
+            openFilePhotoPicker(false)
+            return
+        }
+        if (typeof navigator !== 'undefined' && navigator.mediaDevices?.getUserMedia) {
+            setCameraError('')
+            setCameraModalOpen(true)
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } })
+                streamRef.current = stream
+                setTimeout(() => {
+                    if (videoRef.current) {
+                        videoRef.current.srcObject = stream
+                        videoRef.current.play().catch(() => {})
+                    }
+                }, 80)
+            } catch {
+                setCameraModalOpen(false)
+                stopCameraStream()
+                openFilePhotoPicker(true)
+            }
+        } else {
+            openFilePhotoPicker(true)
+        }
+    }
+
+    const captureFromCamera = () => {
+        const video = videoRef.current
+        if (!video) return
+        const canvas = document.createElement('canvas')
+        const w = video.videoWidth || 480
+        const h = video.videoHeight || 360
+        canvas.width = w
+        canvas.height = h
+        const ctx = canvas.getContext('2d')
+        ctx?.drawImage(video, 0, 0, w, h)
+        processPhotoDataUrl(canvas.toDataURL('image/jpeg', 0.85))
+        stopCameraStream()
+        setCameraModalOpen(false)
+    }
     const [actionLoading, setActionLoading] = useState(false)
 
     const startEditStudent = (s: Student) => {
@@ -1783,7 +1876,9 @@ export default function StudentsPage() {
                                                 </td>
                                                 <td>
                                                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                                        <div className="avatar" style={{ width: '32px', height: '32px', fontSize: '14px' }}>{s.fullName.charAt(0)}</div>
+                                                        <div className="avatar" style={{ width: '32px', height: '32px', fontSize: '14px', overflow: 'hidden' }}>
+                                                            {s.photo ? <img src={s.photo} alt={s.fullName} style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : s.fullName.charAt(0)}
+                                                        </div>
                                                         <div>
                                                             <div style={{ fontWeight: '600', fontSize: '13px' }}>{s.fullName}</div>
                                                             <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>{s.studentId}</div>
@@ -2084,8 +2179,8 @@ export default function StudentsPage() {
                                             </td>
                                             <td>
                                                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                                                    <div className="avatar">
-                                                        {s.fullName.charAt(0)}
+                                                    <div className="avatar" style={{ overflow: 'hidden' }}>
+                                                        {s.photo ? <img src={s.photo} alt={s.fullName} style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : s.fullName.charAt(0)}
                                                     </div>
                                                     <div>
                                                         <div style={{ fontWeight: '600', fontSize: '14px', display: 'flex', alignItems: 'center', gap: '6px' }}>
@@ -2187,7 +2282,11 @@ export default function StudentsPage() {
                     <div className="modal" style={{ maxWidth: isEditing ? '600px' : '750px' }} onClick={e => e.stopPropagation()}>
                         <div className="modal-header">
                             <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                                <div className="avatar" style={{ width: '48px', height: '48px', fontSize: '20px' }}>{selectedStudent.fullName.charAt(0)}</div>
+                                <div className="avatar" style={{ width: '48px', height: '48px', fontSize: '20px', overflow: 'hidden' }}>
+                                    {(isEditing ? editForm.photo : selectedStudent.photo)
+                                        ? <img src={(isEditing ? editForm.photo : selectedStudent.photo) || ''} alt={selectedStudent.fullName} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                                        : selectedStudent.fullName.charAt(0)}
+                                </div>
                                 <div>
                                     <h3 style={{ fontWeight: '700', fontSize: '18px' }}>{isEditing ? 'Edit Student' : selectedStudent.fullName}</h3>
                                     <p style={{ color: 'var(--text-muted)', fontSize: '13px' }}>{selectedStudent.studentId}</p>
@@ -2198,6 +2297,41 @@ export default function StudentsPage() {
                         <div className="modal-body" style={{ maxHeight: '75vh', overflowY: 'auto' }}>
                             {isEditing ? (
                                 <form onSubmit={handleUpdate} className="grid-cols-2" style={{ gap: '16px' }}>
+                                    {/* Student Photo (Camera / Gallery) */}
+                                    <div className="col-span-2" style={{ display: 'flex', alignItems: 'center', gap: '16px', padding: '12px 14px', background: 'var(--surface-2)', borderRadius: '12px', border: '1px solid var(--border)' }}>
+                                        {editForm.photo ? (
+                                            <div style={{ position: 'relative', flexShrink: 0 }}>
+                                                <img src={editForm.photo} alt="Student Preview" style={{ width: 72, height: 72, borderRadius: '50%', objectFit: 'cover', border: '2px solid var(--primary)' }} />
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setEditForm({ ...editForm, photo: '' })}
+                                                    style={{ position: 'absolute', top: -4, right: -4, background: '#ef4444', color: 'white', borderRadius: '50%', width: 20, height: 20, border: 'none', cursor: 'pointer', fontSize: '10px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                                                    title="Remove Photo"
+                                                >✕</button>
+                                            </div>
+                                        ) : (
+                                            <div style={{ width: 72, height: 72, borderRadius: '50%', background: 'var(--surface)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-muted)', fontSize: '26px', border: '2px dashed var(--border)', flexShrink: 0 }}>
+                                                👤
+                                            </div>
+                                        )}
+                                        <div style={{ flex: 1 }}>
+                                            <label className="label" style={{ marginBottom: '6px', display: 'block' }}>Student Photo</label>
+                                            <select
+                                                className="input"
+                                                style={{ width: 'auto', minWidth: '190px' }}
+                                                value=""
+                                                onChange={e => {
+                                                    const val = e.target.value as 'Camera' | 'Gallery' | ''
+                                                    e.target.value = ''
+                                                    if (val) handlePhotoSourceSelect(val)
+                                                }}
+                                            >
+                                                <option value="">Upload Photo</option>
+                                                <option value="Camera">📷 Take Photo (Camera)</option>
+                                                <option value="Gallery">📁 Upload from Gallery</option>
+                                            </select>
+                                        </div>
+                                    </div>
                                     <div><label className="label">Scholar No.</label><input className="input" value={editForm.scholarNo || ''} onChange={e => setEditForm({...editForm, scholarNo: e.target.value})} /></div>
                                     <div><label className="label">Full Name</label><input className="input" value={editForm.fullName || ''} onChange={e => setEditForm({...editForm, fullName: e.target.value})} /></div>
                                     <div><label className="label">Phone</label><input className="input" value={editForm.phone || ''} onChange={e => setEditForm({...editForm, phone: e.target.value})} /></div>
@@ -2809,6 +2943,33 @@ export default function StudentsPage() {
                             <div style={{ textAlign: 'center' }}>
                                 <div style={{ borderBottom: '1px solid #000', width: '150px', marginBottom: '5px' }}></div>
                                 <p style={{ margin: 0 }}>Authorized Signatory</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Live Device Camera Capture Modal */}
+            {cameraModalOpen && (
+                <div className="modal-overlay" style={{ zIndex: 10000 }} onClick={() => { stopCameraStream(); setCameraModalOpen(false) }}>
+                    <div className="modal" style={{ maxWidth: '460px' }} onClick={e => e.stopPropagation()}>
+                        <div className="modal-header">
+                            <h3 style={{ fontWeight: '700', fontSize: '16px' }}>📷 Capture Student Photo</h3>
+                            <button type="button" onClick={() => { stopCameraStream(); setCameraModalOpen(false) }} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', fontSize: '20px', cursor: 'pointer' }}>✕</button>
+                        </div>
+                        <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '12px', alignItems: 'center' }}>
+                            {cameraError ? (
+                                <div style={{ color: '#ef4444', fontSize: '13px' }}>{cameraError}</div>
+                            ) : (
+                                <video ref={videoRef} autoPlay playsInline muted style={{ width: '100%', borderRadius: '12px', background: '#000', maxHeight: '320px', objectFit: 'cover' }} />
+                            )}
+                            <div style={{ display: 'flex', gap: '10px', width: '100%' }}>
+                                <button type="button" className="btn btn-secondary" style={{ flex: 1 }} onClick={() => { stopCameraStream(); setCameraModalOpen(false) }}>
+                                    Cancel
+                                </button>
+                                <button type="button" className="btn btn-primary" style={{ flex: 2 }} onClick={captureFromCamera}>
+                                    📸 Click Photo
+                                </button>
                             </div>
                         </div>
                     </div>
